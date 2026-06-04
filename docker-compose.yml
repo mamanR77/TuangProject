@@ -1,0 +1,33 @@
+version: "3.9"
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: syscater_db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: syscater
+      POSTGRES_PASSWORD: syscater123
+      POSTGRES_DB: syscater
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  app:
+    build:
+      context: ./apps/web
+      dockerfile: Dockerfile
+    container_name: syscater_app
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    environment:
+      DATABASE_URL: postgresql://syscater:syscater123@db:5432/syscater?schema=public
+      NEXTAUTH_SECRET: syscater-secret-key-production-change-this
+      NEXTAUTH_URL: http://localhost:3000
+    depends_on:
+      - db
+
+volumes:
+  postgres_data:

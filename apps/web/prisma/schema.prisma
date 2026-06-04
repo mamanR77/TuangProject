@@ -1,0 +1,246 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+model User {
+  id        String   @id @default(cuid())
+  username  String   @unique
+  password  String
+  role      String
+  name      String
+  isActive  Boolean  @default(true)
+  employee  Employee?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model Employee {
+  id          String   @id @default(cuid())
+  employeeId  String   @unique
+  name        String
+  department  String
+  position    String
+  entity      String   @default("GMI")  // Entitas: GMI | GID | GAP | TG
+  isActive    Boolean  @default(true)
+  qrCode      String   @unique
+  pin            String?  // bcrypt hash of 6-digit PIN, set by HRGA admin
+  mustChangePin  Boolean  @default(true)  // true = wajib ganti PIN saat pertama pakai
+  employeeType   String   @default("KARYAWAN")  // KARYAWAN | OUTSOURCING
+  user        User?    @relation(fields: [userId], references: [id])
+  userId      String?  @unique
+  shifts      ShiftAssignment[]
+  mealClaims  MealClaim[]
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+}
+
+model Shift {
+  id           String             @id @default(cuid())
+  name         String
+  shiftType    String
+  startTime    String
+  endTime      String
+  isActive     Boolean            @default(true)
+  assignments  ShiftAssignment[]
+  mealSessions ShiftMealSession[]
+  createdAt    DateTime           @default(now())
+}
+
+model ShiftAssignment {
+  id         String   @id @default(cuid())
+  employee   Employee @relation(fields: [employeeId], references: [id])
+  employeeId String
+  shift      Shift    @relation(fields: [shiftId], references: [id])
+  shiftId    String
+  date       DateTime
+  createdAt  DateTime @default(now())
+
+  @@unique([employeeId, date])
+}
+
+model MealSession {
+  id          String             @id @default(cuid())
+  name        String
+  startTime   String
+  endTime     String
+  isActive    Boolean            @default(true)
+  shifts          ShiftMealSession[]
+  claims          MealClaim[]
+  guestMeals      GuestMeal[]
+  cateringOrders  CateringOrder[]
+  bulkPickups     BulkPickup[]
+  gateChecks      GateCheck[]
+  createdAt       DateTime           @default(now())
+}
+
+// Pencatatan kedatangan catering di gerbang oleh tim Security (total saja, tanpa detail)
+model GateCheck {
+  id            String       @id @default(cuid())
+  date          DateTime     // tanggal operasional kedatangan
+  arrivedAt     DateTime     @default(now())  // jam catering masuk gerbang
+  mealSession   MealSession? @relation(fields: [mealSessionId], references: [id])
+  mealSessionId String?
+  totalQty      Int          // total porsi dibawa (= mealQty + snackQty)
+  mealQty       Int          @default(0)  // porsi makan dibawa
+  snackQty      Int          @default(0)  // snack dibawa
+  orderedQty    Int?         // snapshot total dipesan (makan + snack) saat dicatat
+  orderedMeal   Int?         // snapshot dipesan makan
+  orderedSnack  Int?         // snapshot dipesan snack
+  driverName    String?      // nama pengantar/sopir
+  vehicleInfo   String?      // plat/kendaraan
+  recordedById  String       // user Security yang mencatat
+  notes         String?
+  createdAt     DateTime     @default(now())
+
+  @@index([date])
+}
+
+model ShiftMealSession {
+  shift         Shift       @relation(fields: [shiftId], references: [id])
+  shiftId       String
+  mealSession   MealSession @relation(fields: [mealSessionId], references: [id])
+  mealSessionId String
+
+  @@id([shiftId, mealSessionId])
+}
+
+model MealClaim {
+  id            String       @id @default(cuid())
+  employee      Employee     @relation(fields: [employeeId], references: [id])
+  employeeId    String
+  // Sesi makan opsional — hanya untuk label (auto-detect by jam). Tidak lagi membatasi.
+  mealSession   MealSession? @relation(fields: [mealSessionId], references: [id])
+  mealSessionId String?
+  date          DateTime
+  claimedAt     DateTime     @default(now())
+  scannedById   String
+  status        String       @default("SUCCESS")
+  // sequence = pengambilan ke-berapa hari itu untuk karyawan ybs (1, 2, 3, ...) per jenis
+  sequence      Int          @default(1)
+  claimType     String       @default("MEAL")    // MEAL | SNACK (snack utk long-shift 12 jam)
+  location      String       @default("KANTIN")  // KANTIN | POS | WAREHOUSE — lokasi scan
+  rejectReason  String?
+  notes         String?
+
+  // Tidak ada unique constraint — multiple claims diizinkan & dihitung
+  @@index([date])
+  @@index([employeeId])
+  @@index([employeeId, date])
+}
+
+// Pengambilan kolektif oleh PIC di POS Security / Warehouse (1 transaksi, banyak porsi)
+model BulkPickup {
+  id            String       @id @default(cuid())
+  date          DateTime
+  mealSession   MealSession? @relation(fields: [mealSessionId], references: [id])
+  mealSessionId String?
+  location      String       // POS | WAREHOUSE
+  picName       String       // nama PIC yang ambil
+  picDepartment String?
+  qty           Int          // jumlah porsi diambil
+  scannedById   String
+  claimedAt     DateTime     @default(now())
+  notes         String?
+
+  @@index([date])
+  @@index([date, location])
+}
+
+model GuestMeal {
+  id            String      @id @default(cuid())
+  name          String
+  company       String?
+  purpose       String?
+  phone         String?
+  accessCode    String      @unique  // kode unik diberikan ke tamu oleh Business Support (misal: TAMU-AB12)
+  qrCode        String?     @unique  // QR payload HMAC-signed; null sampai tamu buka portal
+  date          DateTime
+  mealSession   MealSession @relation(fields: [mealSessionId], references: [id])
+  mealSessionId String
+  picName       String?     // PIC tamu (karyawan penanggung jawab)
+  picDepartment String?     // departemen PIC
+  createdById   String      // Business Support user yang buat
+  qrGeneratedAt DateTime?   // kapan tamu generate QR di portal
+  isUsed        Boolean     @default(false)
+  usedAt        DateTime?
+  notes         String?
+  createdAt     DateTime    @default(now())
+}
+
+// Penyimpanan konfigurasi key-value sederhana (mis. harga catering per porsi)
+model AppSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+model DailyQuota {
+  id            String   @id @default(cuid())
+  date          DateTime
+  mealSessionId String
+  totalQuota    Int
+  usedQuota     Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([date, mealSessionId])
+}
+
+// Pesanan catering harian dari HRGA ke vendor
+// Status: DRAFT → SENT → CONFIRMED → DELIVERED → VERIFIED
+model CateringOrder {
+  id             String      @id @default(cuid())
+  date           DateTime
+  mealSession    MealSession @relation(fields: [mealSessionId], references: [id])
+  mealSessionId  String
+  orderedQty     Int                       // qty dipesan Business Support (= total semua lokasi, makan)
+  snackQty       Int       @default(0)     // jumlah snack utk long-shift (total per shift)
+  confirmedQty   Int?                      // qty dikonfirmasi vendor (bisa beda)
+  deliveredQty   Int?                      // total kedatangan hasil cek checker (= jumlah rincian)
+  // Rincian lokasi DIPESAN per shift
+  qtyKantin      Int       @default(0)     // Kantin 2nd Fl (dipesan)
+  qtyPos         Int       @default(0)     // Pos Security (dipesan)
+  qtyWarehouse   Int       @default(0)     // Warehouse (dipesan)
+  // Rincian lokasi DITERIMA (hasil cek checker) — subtotal per lokasi
+  recvKantin     Int?                      // Kantin 2nd Fl (diterima)
+  recvPos        Int?                      // Pos Security (diterima)
+  recvWarehouse  Int?                      // Warehouse (diterima)
+  recvSnack      Int?                      // snack diterima (hasil cek checker)
+  // Matriks lokasi × jenis menu (JSON): {kantin:{ayam,ikan,daging,telur,lainnya}, pos:{...}, warehouse:{...}}
+  recvDetailJson String?
+  // Rincian kedatangan per jenis menu (diisi checker saat penerimaan)
+  qtyAyam        Int?
+  qtyIkan        Int?
+  qtyDaging      Int?
+  qtyTelur       Int?
+  qtyLainnya     Int?
+  lainnyaLabel   String?                   // label menu lainnya (manual)
+  status         String      @default("DRAFT")
+  // DRAFT = belum dikirim ke vendor
+  // SENT = sudah dikirim/visible ke vendor
+  // CONFIRMED = vendor konfirmasi penerimaan order
+  // DELIVERED = vendor konfirmasi sudah dikirim
+  // VERIFIED = checker sudah verifikasi
+
+  hrganotes      String?                   // catatan HRGA
+  vendorNotes    String?                   // catatan vendor
+  checkerNotes   String?                   // catatan checker
+
+  createdById    String                    // user ID HRGA admin pembuat
+  confirmedById  String?                   // user ID vendor yang konfirmasi
+  deliveredById  String?                   // user ID vendor yang konfirmasi kirim
+  verifiedById   String?                   // user ID checker
+
+  confirmedAt    DateTime?
+  deliveredAt    DateTime?
+  verifiedAt     DateTime?
+  createdAt      DateTime    @default(now())
+  updatedAt      DateTime    @updatedAt
+
+  @@unique([date, mealSessionId])
+}

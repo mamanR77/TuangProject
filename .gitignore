@@ -1,0 +1,38 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.*
+
+# Next.js / build
+.next/
+out/
+build/
+*.tsbuildinfo
+next-env.d.ts
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+
+# Database (local SQLite — berisi data seed & PIN, jangan di-commit)
+*.db
+*.db-journal
+*.sqlite
+*.sqlite3
+
+# Generated Prisma client
+apps/web/src/generated/
+
+# Logs
+*-debug.log*
+logs/
+*.log
+
+# OS / editor
+.DS_Store
+Thumbs.db
+
+# Local tooling
+.claude/
+.vercel
