@@ -325,6 +325,24 @@ npm run build
 docker-compose up -d
 ```
 
+### Repository (GitHub)
+
+- **URL:** https://github.com/mamanR77/TuangProject (branch utama: `main`)
+- **TIDAK ikut ke repo** (di-`.gitignore` root, demi keamanan & karena data lokal):
+  - `apps/web/.env` — `NEXTAUTH_SECRET`, `DATABASE_URL` (rahasia)
+  - `apps/web/prisma/dev.db` — SQLite lokal (user seed + PIN plain-text)
+  - `node_modules/`, `.next/`, `.claude/`, Prisma client generated (`apps/web/src/generated/`)
+- **Setup setelah clone di mesin baru:**
+  ```bash
+  cd apps/web
+  npm install
+  # buat .env manual (lihat variabel di bagian 11)
+  npx prisma migrate dev   # atau: npx prisma db push
+  npx prisma db seed
+  npm run dev
+  ```
+- Catatan: Prisma client di-generate ke `apps/web/src/generated/` (di-ignore) — jalankan `npx prisma generate` bila belum ada setelah clone.
+
 ---
 
 ## 13. Progress Log
@@ -360,6 +378,8 @@ docker-compose up -d
 | 2026-06-04 | Deteksi sesi makan saat scan diubah: ambil sesi dgn startTime terakhir yang sudah lewat (sesi sebelumnya), sampai jam mulai sesi berikutnya. Scan dini hari sebelum sesi pertama → ditarik ke sesi terakhir (shift malam) hari kemarin + tanggal operasional = kemarin. Ganti isWithinTimeRange/isAfterMidnightPortion di /api/scan. |
 | 2026-06-04 | Snack untuk long-shift (12 jam): MealClaim tambah `claimType` (MEAL|SNACK), scanner punya toggle Makan/Snack (mode Kantin), anti-double & sequence per jenis. CateringOrder tambah `snackQty` (total per shift) — input di form harian, edit, mingguan (kolom Snack), tampil di kartu/rekap, ikut PO PDF harian & mingguan. Log Klaim tambah kolom Jenis (+ export). Klaim snack tidak dibatasi role (lenient, kontrol via jumlah pesanan). |
 | 2026-06-04 | Security gate: input dipesan & dibawa dipisah Makan vs Snack (2 kotak besar + status masing-masing). GateCheck tambah mealQty/snackQty (dibawa) + orderedMeal/orderedSnack (snapshot). Checker: form verifikasi tambah input "Snack diterima" (vs snackQty dipesan, status Sesuai/Kurang/Lebih), CateringOrder tambah `recvSnack`; chip hasil cek VERIFIED tampilkan snack. Order snack-only bisa diverifikasi. |
+| 2026-06-04 | Dashboard: snack masuk Rekap Porsi (sub-baris ↳ Snack per shift, tampil di semua shift bila ada snack hari itu; pengambilan snack dipisah dari makan via `claimType`), Hasil Pengecekan Penerimaan (snack diterima vs dipesan), dan feed Aktivitas (badge Makan/Snack berdasarkan sumber scan). |
+| 2026-06-04 | Project di-push ke GitHub: https://github.com/mamanR77/TuangProject (branch `main`). `.gitignore` root dibuat — `.env`, `dev.db`, `node_modules`, `.next`, `.claude`, Prisma generated dikecualikan. Init git + commit awal (100 file). |
 
 ---
 
